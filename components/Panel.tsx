@@ -46,7 +46,7 @@ export default function Panel(props: Props) {
       data-merged={panel.merged > 0}
       data-state={panel.state}
       data-behind={panel.behind}
-      data-docked={!!panel.dock}
+      data-docked={!!panel.dock || (!!panel.web && !panel.notice)}
       data-paused={paused && panel.state === "working"}
       aria-label={panel.title}
       style={
@@ -127,7 +127,9 @@ export default function Panel(props: Props) {
                   )
                 ))}
               {panel.kind === "app" && !panel.dock && (
-                <button onClick={props.onOpenApp}>Open app</button>
+                <button className={panel.web && panel.notice ? "main" : undefined} onClick={props.onOpenApp}>
+                  {panel.web && !panel.notice ? "Show window" : "Open app"}
+                </button>
               )}
               <button onClick={props.onClose}>{panel.state === "working" && !panel.dock ? "Stop" : "Close"}</button>
               {props.onDepth && (

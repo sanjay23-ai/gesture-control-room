@@ -6,6 +6,8 @@ type Props = { panel: PanelData; onAsk: (text: string) => void };
 /** YouTube asks what to play. For every other app the real window lies exactly over this space. */
 export default function AppBody({ panel, onAsk }: Props) {
   const [text, setText] = useState(panel.typed);
+  if (panel.web && !panel.notice)
+    return <p className="opening">{panel.app} is in its own window. If you can&apos;t see it, press “Show window”.</p>;
   if (panel.dock) return <p className="opening">Opening {panel.app}…</p>;
   return (
     <>

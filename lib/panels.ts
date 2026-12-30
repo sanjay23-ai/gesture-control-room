@@ -60,6 +60,8 @@ export function createPanel(kind: Kind, count: number, same: number, prompt: str
     notice: "",
     typed: "",
     dock: "",
+    /** On the public website: the address in the pop-up window that lies inside this frame. */
+    web: "",
   };
 }
 

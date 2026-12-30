@@ -9,14 +9,17 @@ export const isLocal = () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname
 /** Real windows can be fitted over panels. */
 export const canDock = () => isLocal() && /Windows/.test(navigator.userAgent);
 
-/** Where a window goes on the page, which app icon it flies out of, and what it says until the site appears. */
-export type PopUp = Point & Size & { from: Point; name: string; colour: string };
+/**
+ * Where a window goes on the page, which app icon it flies out of, and what it says until the site appears.
+ * `known` is one of the built-in apps. They keep a tie to this page, so that it can close their window.
+ */
+export type PopUp = Point & Size & { from: Point; name: string; colour: string; known: boolean };
 const FLIGHT_MS = 420;
 /** Roughly what a pop-up adds around its page. The size asked for at first leaves this out. */
 const BARS = { width: 14, height: 66 };
 
-/** Opens a window that flies to its place on the page. False when the browser blocked it. */
-export function popUp(url: string, spot: PopUp): boolean {
+/** Opens a window that flies to its place on the page. Null when the browser blocked it. */
+export function popUp(url: string, spot: PopUp): Window | null {
   const left = window.screenX + (window.outerWidth - window.innerWidth) / 2;
   const top = window.screenY + window.outerHeight - window.innerHeight;
   // Full size from the beginning: browsers are too slow to resize and move a window smoothly at once.
@@ -26,7 +29,7 @@ export function popUp(url: string, spot: PopUp): boolean {
   const at = still ? end : start;
   const shape = `popup,left=${Math.round(at.x)},top=${Math.round(at.y)},width=${Math.round(spot.width - BARS.width)},height=${Math.round(spot.height - BARS.height)}`;
   const opened = window.open("", "_blank", shape);
-  if (!opened) return false;
+  if (!opened) return null;
 
   const { document: page } = opened;
   page.title = spot.name;
@@ -54,11 +57,19 @@ export function popUp(url: string, spot: PopUp): boolean {
     // Land only once the size is right, but never wait more than a second for it.
     if (t < 1 || (wrong && performance.now() - began < 1000)) return;
     clearInterval(timer);
-    opened.opener = null; // the other site gets no hold on this page
+    if (!spot.known) opened.opener = null; // any other site gets no hold on this page
     opened.location.href = url;
   }, 16);
-  return true;
+  return opened;
 }
+
+/** The part of an app's frame that its window covers: below the name, above the buttons. */
+export const insideFrame = (frame: Point & Size) => ({
+  x: frame.x + 8,
+  y: frame.y + 46,
+  width: frame.width - 16,
+  height: frame.height - 46 - 58,
+});
 
 /** The website a spoken name or search means, if there is one. */
 export function webTarget({ name, site, query }: { name?: string; site?: string; query?: string }) {

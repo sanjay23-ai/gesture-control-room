@@ -29,7 +29,7 @@ import { THROW_SPEED, aimedAt, track as trackPath, velocity, type Sample } from 
 import { HandSlots } from "@/lib/twoHands";
 import { useVoice } from "@/lib/useVoice";
 import { siteFor } from "@/lib/sites";
-import { canDock, isLocal, popUp, webTarget } from "@/lib/web";
+import { canDock, insideFrame, isLocal, popUp, webTarget } from "@/lib/web";
 
 type Status = "idle" | "loading" | "live" | "error";
 
@@ -152,6 +152,8 @@ export default function ControlRoom() {
   /** Panels including changes made since the last render, so two opened together don't land on each other. */
   const now = useRef<{ panels: PanelData[]; open: string[] }>({ panels: [], open: [] });
   const pausedNow = useRef(false);
+  /** Pop-up windows that lie inside a frame, by panel. */
+  const windows = useRef(new Map<string, Window>());
   /** Lets a panel cancel its own request. */
   const requests = useRef(new Map<string, AbortController>());
 
@@ -217,6 +219,10 @@ export default function ControlRoom() {
     if (!panel) return false;
     const others = [...drags.current.values()];
     if (others.some((d) => d.panel.id === panel.id)) return true; // the other hand has it
+    if (panel.web && !panel.notice) {
+      setReply(`On the website, ${panel.app} stays where it is. The full version lets you carry it.`);
+      return true;
+    }
     panel.x.stop(); // it may still be flying back from a throw
     panel.y.stop();
     const home = { x: panel.x.get(), y: panel.y.get() };
@@ -261,7 +267,7 @@ export default function ControlRoom() {
     else playSound("drop");
   }
   function setBehind(id: string, behind: boolean) {
-    if (panels.find((p) => p.id === id)?.dock) return; // a real window can't go behind your picture
+    if (panels.find((p) => p.id === id)?.dock || panels.find((p) => p.id === id)?.web) return; // a real window can't go behind your picture
     update(id, () => ({ behind }));
     playSound(behind ? "behind" : "front");
   }
@@ -378,7 +384,9 @@ export default function ControlRoom() {
     });
   }
 
-  function closePanels(ids: string[]) {
+  /** Returns what the person still has to do, if anything. */
+  function closePanels(ids: string[]): string {
+    let left = "";
     drop(ids);
     now.current.open = now.current.open.filter((id) => !ids.includes(id));
     if (ids.length) playSound("close");
@@ -388,7 +396,16 @@ export default function ControlRoom() {
     const apps = now.current.panels.filter((p) => ids.includes(p.id) && p.kind === "app");
     const docks = apps.map((p) => p.dock).filter(Boolean);
     if (docks.length) void post("/api/dock", { action: "close", ids: docks });
+    for (const { id, web, notice, app } of apps) {
+      const shown = windows.current.get(id);
+      windows.current.delete(id);
+      // Some sites cut the tie to the page that opened them. Then only the person can close them.
+      if (web && !notice && shown?.closed) left += ` Close the ${app} window with its own ✕.`;
+      shown?.close();
+    }
     if (apps.length) removePanels(apps.map((p) => p.id));
+    if (left) setReply(left.trim());
+    return left;
   }
   function openPanel(id: string) {
     if (!now.current.open.includes(id)) now.current.open = [...now.current.open, id];
@@ -408,12 +425,45 @@ export default function ControlRoom() {
     return { spot, side };
   }
 
-  /** Open an app, folder or website. Without Windows on this computer, only websites, in a pop-up beside your face. */
+  /** Open an app, folder or website. Without Windows on this computer, only websites, each in a frame beside your face. */
   async function openOnComputer(body: { name?: string; site?: string; query?: string }): Promise<OpenReply> {
     if (canDock()) return post<OpenReply>("/api/open", body);
     const target = webTarget(body);
     if (!target) return { missing: true };
-    return popUp(target.launch, besideFace(target.name)) ? { opened: target.name } : { blocked: true, error: BLOCKED };
+    const site = body.site && body.query ? railApp(body.site)?.name ?? "Google" : target.name;
+    // YouTube's own panel plays videos, so its website gets a plain window.
+    const shown = site === "YouTube" ? popUp(target.launch, besideFace(site)) : showWeb(site, target.launch);
+    return shown ? { opened: target.name } : { blocked: true, error: BLOCKED };
+  }
+
+  /**
+   * The public website can't put another site inside a panel, or move its window later. So the panel is a
+   * frame that stays still, and the site's window lies inside it. False when the browser blocked the window.
+   */
+  function showWeb(name: string, url: string): boolean {
+    const old = now.current.panels.find((p) => p.web && p.app === name);
+    if (old) closePanels([old.id]);
+    closePanels(now.current.panels.filter((p) => p.web).slice(0, -1).map((p) => p.id)); // one on each side of you
+    const size = fitSize("window", stageSize());
+    const panel = addPanel("app", name, size);
+    const looks = { app: name, title: name, web: url, state: "done" as const, status: "" };
+    now.current.panels = now.current.panels.map((p) => (p.id === panel.id ? { ...p, ...looks } : p));
+    update(panel.id, () => looks);
+    return openWindow({ ...panel, ...looks });
+  }
+  /** Must run straight after a click, or the browser may block it. */
+  function openWindow(panel: PanelData): boolean {
+    const old = windows.current.get(panel.id);
+    if (old && !old.closed) {
+      old.focus();
+      return true;
+    }
+    const opened = popUp(panel.web, { ...besideFace(panel.app), ...insideFrame(boxOf(panel)) });
+    if (opened) windows.current.set(panel.id, opened);
+    const notice = opened ? "" : `Your browser blocked ${panel.app}. Press “Open app” with the mouse, and allow pop-ups for this page.`;
+    now.current.panels = now.current.panels.map((p) => (p.id === panel.id ? { ...p, notice } : p));
+    update(panel.id, () => ({ notice }));
+    return !!opened;
   }
   const stageSize = () => ({ width: stageRef.current!.clientWidth, height: stageRef.current!.clientHeight });
   /** Where a pop-up window goes, flying out of its app's icon. */
@@ -427,14 +477,16 @@ export default function ControlRoom() {
       from: icon ? { x: icon.x + icon.width / 2, y: icon.y + icon.height / 2 } : { x: width / 2, y: height },
       name,
       colour: railApp(name)?.colour ?? "#39424d",
+      known: !!railApp(name),
     };
   }
 
   /** Bring every open panel back beside your face. */
   function gather() {
-    const open = panels.filter((p) => openIds.includes(p.id));
-    if (!open.length) return answer("No panels are open.");
-    const placed: ReturnType<typeof boxOf>[] = [];
+    const all = panels.filter((p) => openIds.includes(p.id));
+    if (!all.length) return answer("No panels are open.");
+    const open = all.filter((p) => !p.web);
+    const placed = all.filter((p) => p.web).map(boxOf);
     for (const panel of open) {
       const { spot } = nearFace(panel.size, placed);
       placed.push({ ...spot, ...panel.size });
@@ -586,10 +638,7 @@ export default function ControlRoom() {
     const facts = items.map((item) => `- ${item.title}: ${item.detail}`).join("\n");
     const ask = facts ? `${topic}\n\n${facts}` : topic;
     if (canDock()) latest.current.showApp(railApp("claude")!, { ask });
-    else if (!popUp(siteFor("Claude", ask)!, besideFace("Claude"))) {
-      latest.current.showApp(railApp("claude")!, { typed: ask, notice: "Your request is ready. Press “Open app” with the mouse, then press Enter there." });
-      return latest.current.answer(`${BLOCKED}.`);
-    }
+    else if (!latest.current.showWeb("Claude", siteFor("Claude", ask)!)) return latest.current.answer(`${BLOCKED}.`);
     latest.current.answer(`${why} I'm typing it into your own Claude. Press Enter there.`.trim());
   }
 
@@ -721,7 +770,7 @@ export default function ControlRoom() {
     voice.say(text);
   }
   // Research finishes long after it starts, so it must not speak through an old render.
-  const latest = useRef({ answer, showApp, closePanels });
+  const latest = useRef({ answer, showApp, showWeb, closePanels });
   function ask(kind: Question["ask"], choices: string[], text: string) {
     question.current = { ask: kind, options: choices, until: timeIn(ANSWER_MS) };
     setOptions(choices);
@@ -758,16 +807,14 @@ export default function ControlRoom() {
         const open = panels.filter((p) => openIds.includes(p.id));
         if (!open.length) return answer("No panels are open.");
         if (command.what === "all") {
-          closePanels(openIds);
-          return answer("Closed every panel.");
+          return answer(`Closed every panel.${closePanels(openIds)}`);
         }
         const wanted =
           command.what === "this"
             ? open.find((p) => p.id === spokenAt.current)
             : open.find((p) => p.title.toLowerCase() === command.what.toLowerCase());
         if (wanted) {
-          closePanels([wanted.id]);
-          return answer(`Closed ${wanted.title}.`);
+          return answer(`Closed ${wanted.title}.${closePanels([wanted.id])}`);
         }
         if (command.what === "this")
           return ask("close", open.map((p) => p.title), "Which one?");
@@ -800,7 +847,7 @@ export default function ControlRoom() {
           open.find((p) => p.id === spokenAt.current) ??
           open.sort((a, b) => order.indexOf(b.id) - order.indexOf(a.id))[0];
         if (!wanted) return answer("No panels are open.");
-        if (wanted.dock) return answer(`${wanted.title} is a real window, so it always stays in front.`);
+        if (wanted.dock || wanted.web) return answer(`${wanted.title} is a real window, so it always stays in front.`);
         if (status !== "live") return answer("Start the camera first, so I can see where you are.");
         setBehind(wanted.id, command.behind);
         return answer(command.behind ? "It's behind you." : "It's in front.");
@@ -828,10 +875,7 @@ export default function ControlRoom() {
         opened.push("every panel");
       } else if (app && !canDock() && app.name !== "YouTube") {
         const result = await openOnComputer({ name: app.name });
-        if (result.blocked) {
-          showApp(app, { notice: "Your browser blocked this window. Press “Open app” with the mouse, and allow pop-ups for this page." });
-          return answer(`${BLOCKED}.`);
-        }
+        if (result.blocked) return answer(`${BLOCKED}.`);
         opened.push(app.name);
       } else if (app) {
         showApp(app);
@@ -876,7 +920,7 @@ export default function ControlRoom() {
     const keepInside = () => {
       const { clientWidth: width, clientHeight: height } = stageRef.current!;
       const sizeOf = (p: PanelData) =>
-        fitSize(p.dock ? "window" : p.kind === "video" ? "video" : "panel", { width, height }, KINDS[p.kind].size);
+        fitSize(p.dock || p.web ? "window" : p.kind === "video" ? "video" : "panel", { width, height }, KINDS[p.kind].size);
       for (const panel of panels) {
         const size = sizeOf(panel);
         panel.x.set(clamp(panel.x.get(), width - size.width));
@@ -909,7 +953,7 @@ export default function ControlRoom() {
   const actions = useRef({ pinch, move, release, startScroll, moveScroll, togglePause, point, behindYou });
   useEffect(() => {
     actions.current = { pinch, move, release, startScroll, moveScroll, togglePause, point, behindYou };
-    latest.current = { answer, showApp, closePanels };
+    latest.current = { answer, showApp, showWeb, closePanels };
     pausedNow.current = paused;
     now.current = { panels, open: openIds };
   });
@@ -1192,10 +1236,10 @@ export default function ControlRoom() {
                 on ? void confirmSend(panel) : update(panel.id, () => ({ confirming: false }))
               }
               onSend={() => void sendEmails(panel)}
-              onDepth={status === "live" && !panel.dock ? () => setBehind(panel.id, !panel.behind) : null}
+              onDepth={status === "live" && !panel.dock && !panel.web ? () => setBehind(panel.id, !panel.behind) : null}
               onAsk={(text) => void askApp(panel, text)}
               onOpenApp={() => {
-                if (panel.app === "Claude" && panel.typed) return void popUp(siteFor("Claude", panel.typed)!, besideFace("Claude"));
+                if (panel.web) return void openWindow(panel);
                 void openOnComputer(
                   panel.app === "YouTube" && panel.typed ? { site: "youtube", query: panel.typed } : { name: panel.app },
                 );

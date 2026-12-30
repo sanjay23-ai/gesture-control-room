@@ -10,7 +10,7 @@ Use Chrome or Edge on a computer with a webcam and a microphone.
 | | Website | Full version |
 | --- | --- | --- |
 | Hands, voice, throwing, merging, depth and sound | Yes | Yes |
-| WhatsApp, X, GitHub, Claude, Gmail and the rest | Open in a window beside you | Live inside the panels, on Windows |
+| WhatsApp, X, GitHub, Claude, Gmail and the rest | In a window inside a frame that stays still | Live inside the panels, which you can carry, on Windows |
 | Open programs and folders on your computer | No | Yes, on Windows |
 | Research and email agents | Open in your own Claude, typed in for you | In the panels, with your own Claude API key |
 | Play a song by name | Only if the site's owner has added a YouTube key | With your own free YouTube key |
