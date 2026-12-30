@@ -1,0 +1,761 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  background: #0b0e11;
+  color: #f3f5f6;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+.stage {
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.camera {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  transform: scaleX(-1);
+  filter: brightness(0.82) contrast(1.06);
+}
+
+/* You, cut out of the camera picture. Panels behind you sit below this, the others above it. */
+.person {
+  position: absolute;
+  inset: 0;
+  z-index: 500;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transform: scaleX(-1);
+  filter: brightness(0.82) contrast(1.06);
+}
+
+.sparks {
+  position: absolute;
+  inset: 0;
+  z-index: 1100;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.panel {
+  position: absolute;
+}
+
+.panel-glass {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--agent) 30%, rgb(13 15 22 / 0.8)),
+    rgb(13 15 22 / 0.8) 130px
+  );
+  backdrop-filter: blur(24px) saturate(1.4);
+}
+
+.panel header {
+  flex: none;
+  height: 52px;
+  padding-left: var(--tab);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.panel[data-grabbed="true"] header {
+  cursor: grabbing;
+}
+
+.panel h2 {
+  width: 128px;
+  color: var(--agent);
+  font-family: var(--font-title), sans-serif;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 42px;
+  text-align: center;
+}
+
+.prompt {
+  flex: none;
+  align-self: flex-end;
+  max-width: 270px;
+  max-height: 84px;
+  margin: 4px 18px 12px;
+  padding: 9px 14px;
+  overflow: hidden;
+  border-radius: 16px 16px 4px 16px;
+  background: rgb(255 255 255 / 0.13);
+  font-size: 0.9rem;
+}
+
+.status {
+  flex: none;
+  padding: 0 20px 10px;
+  overflow: hidden;
+  color: var(--agent);
+  font-size: 0.85rem;
+}
+
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 20px 12px;
+  font-size: 0.9rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.35) transparent;
+}
+
+.panel-body:focus-visible {
+  outline: 2px solid var(--agent);
+  outline-offset: -2px;
+}
+
+.answer {
+  padding-bottom: 12px;
+}
+
+.panel ul {
+  padding: 0;
+  list-style: none;
+}
+
+.panel li {
+  display: grid;
+  gap: 2px;
+  padding: 11px 0;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.panel li strong {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.panel li span {
+  color: #cfd5dc;
+}
+
+.panel li a {
+  justify-self: start;
+  color: var(--agent);
+  font-size: 0.8rem;
+}
+
+.text {
+  white-space: pre-wrap;
+}
+
+.panel[data-kind="video"] .panel-body {
+  flex: none;
+  padding: 0 16px;
+  overflow: hidden;
+}
+
+.video,
+.video iframe {
+  display: block;
+  width: 480px;
+  height: 270px;
+  border: 0;
+}
+
+.panel[data-kind="video"] .prompt {
+  align-self: flex-start;
+  max-width: 480px;
+  margin: 0 16px 4px;
+  padding: 0;
+  overflow: hidden;
+  background: none;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel[data-kind="video"] .status {
+  padding: 0 16px 8px;
+}
+
+.ask {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.ask label {
+  display: grid;
+  gap: 6px;
+}
+
+.ask input,
+.ask button {
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.07);
+  color: #f3f5f6;
+  font: inherit;
+}
+
+.ask button {
+  cursor: pointer;
+}
+
+.ask :is(input, button):focus-visible {
+  outline: 2px solid #fff;
+}
+
+.ask p {
+  grid-column: 1 / -1;
+  color: #ffa3a3;
+}
+
+.panel[data-kind="app"] .status:empty {
+  display: none;
+}
+
+.panel[data-kind="app"] .prompt {
+  display: none;
+}
+
+.panel[data-kind="app"] .panel-body {
+  padding-top: 4px;
+}
+
+.panel[data-docked="true"] .panel-body {
+  padding: 0;
+  overflow: hidden;
+}
+
+.opening {
+  display: grid;
+  height: 100%;
+  place-items: center;
+}
+
+.draft {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 16px;
+  padding: 0;
+  border: 0;
+}
+
+.draft legend {
+  padding: 0 0 6px;
+  font-weight: 600;
+}
+
+.draft label {
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  align-items: center;
+  color: #cfd5dc;
+  font-size: 0.85rem;
+}
+
+.draft input,
+.draft textarea {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.07);
+  color: #f3f5f6;
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.draft textarea {
+  resize: vertical;
+}
+
+.draft :is(input, textarea):focus-visible {
+  outline: 2px solid var(--agent);
+}
+
+.draft input[aria-invalid="true"] {
+  border-color: #ff8a8a;
+}
+
+.draft-state {
+  font-size: 0.85rem;
+}
+
+.draft-state a {
+  color: var(--agent);
+}
+
+.draft-state[data-state="failed"] {
+  color: #ffa3a3;
+}
+
+.panel footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 20px 14px;
+}
+
+.panel footer :is(button, a) {
+  position: relative;
+  padding: 6px 12px;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 10px;
+  background: none;
+  white-space: nowrap;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.panel footer .main {
+  border-color: var(--agent);
+  background: var(--agent);
+  color: #0c1a24;
+  font-weight: 600;
+}
+
+.panel footer .hold {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border-color: #ff7a4d;
+  font-weight: 600;
+  touch-action: none;
+  user-select: none;
+}
+
+/* Fills while the button is held. */
+.hold i {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: conic-gradient(#ff7a4d calc(var(--hold, 0) * 360deg), rgb(255 255 255 / 0.25) 0);
+  mask: radial-gradient(closest-side, transparent 62%, #000 65%);
+}
+
+.panel footer :is(button, a):hover {
+  border-color: #fff;
+}
+
+.panel footer :is(button, a):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.panel-frame {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.panel-frame path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--agent) 45%, transparent);
+  stroke-width: 1.5;
+}
+
+.panel-frame .runner {
+  stroke: var(--agent);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 16 84;
+  animation: run 7s linear infinite;
+}
+
+.panel[data-paused="true"] .runner {
+  animation-play-state: paused;
+}
+
+.panel[data-state="done"] .runner {
+  stroke-width: 2;
+  stroke-dasharray: none;
+  animation: none;
+}
+
+.panel[data-state="failed"] .runner {
+  display: none;
+}
+
+.panel[data-pointed="true"] .panel-frame path:first-child,
+.panel[data-grabbed="true"] .panel-frame path:first-child {
+  stroke: var(--agent);
+  stroke-width: 2.5;
+}
+
+.panel[data-merged="true"] .panel-glass {
+  animation: fuse 0.7s ease-out;
+}
+
+/* Two panels becoming one. */
+@keyframes fuse {
+  from {
+    filter: brightness(2.6) saturate(1.6);
+    transform: scale(1.12);
+  }
+}
+
+@keyframes run {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+.rail {
+  position: absolute;
+  top: 9%;
+  width: 84px;
+  height: 66%;
+}
+
+.rail[data-side="left"] {
+  left: 14px;
+}
+
+.rail[data-side="right"] {
+  right: 14px;
+}
+
+.rail > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.rail[data-side="right"] > svg {
+  transform: scaleX(-1);
+}
+
+.rail > svg path {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.4);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.rail button {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgb(255 255 255 / 0.35);
+  border-radius: 50% 50% 50% 14px;
+  background: color-mix(in srgb, var(--brand) 88%, #fff);
+  color: #fff;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  transition: scale 0.18s ease-out;
+}
+
+.rail[data-side="right"] button {
+  border-radius: 50% 50% 14px 50%;
+}
+
+.rail button svg {
+  width: 23px;
+  fill: currentColor;
+}
+
+.rail button span {
+  position: absolute;
+  left: calc(100% + 10px);
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: rgb(13 15 22 / 0.85);
+  font: 500 0.8rem var(--font-geist-sans), sans-serif;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.rail[data-side="right"] button span {
+  right: calc(100% + 10px);
+  left: auto;
+}
+
+.rail button:hover,
+.rail button:focus-visible,
+.rail button[data-pointed="true"] {
+  z-index: 1;
+  scale: 1.32;
+}
+
+.rail button:hover span,
+.rail button:focus-visible span,
+.rail button[data-pointed="true"] span {
+  opacity: 1;
+}
+
+.rail button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+/* Darkens the video just enough to read the words. */
+.stage::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 240px;
+  background: linear-gradient(to top, rgb(8 10 14 / 0.82), transparent);
+  content: "";
+  pointer-events: none;
+}
+
+.dock {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  z-index: 1200;
+  width: 640px;
+  height: 184px;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.dock button {
+  pointer-events: auto;
+}
+
+.dock-text {
+  position: absolute;
+  bottom: 124px;
+  left: 0;
+  width: 100%;
+  max-height: 3em;
+  overflow: hidden;
+  font-size: 1.05rem;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: center;
+  text-shadow: 0 1px 10px rgb(0 0 0 / 0.8);
+  text-wrap: balance;
+}
+
+.dock-text[data-heard="true"] {
+  color: #ffd9c9;
+}
+
+.wave {
+  position: absolute;
+  top: 64px;
+  left: 90px;
+  width: 460px;
+  height: 56px;
+}
+
+.dock-row {
+  position: absolute;
+  right: 0;
+  bottom: 14px;
+  left: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 18px;
+  align-items: center;
+}
+
+.dock button,
+.options button {
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 10px;
+  background: rgb(13 15 22 / 0.75);
+  color: #f3f5f6;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.dock button:hover {
+  border-color: rgb(255 255 255 / 0.6);
+}
+
+.dock button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.chips {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.chips button {
+  padding: 6px 10px;
+}
+
+.chips button[aria-pressed="true"] {
+  border-color: var(--agent);
+  color: var(--agent);
+}
+
+.actions button {
+  padding: 6px 14px;
+}
+
+.dock .primary {
+  padding: 8px 26px;
+  border-color: #ff7a4d;
+  background: #ff7a4d;
+  color: #240c03;
+  font-weight: 600;
+}
+
+/* Everything is paused, so point at the way out. */
+.dock .resume {
+  border-color: #ff7a4d;
+  color: #ffd9c9;
+  font-weight: 600;
+}
+
+.dock .mic {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+}
+
+.dock .mic[aria-pressed="true"] {
+  border-color: #ff7a4d;
+  background: #ff7a4d;
+  color: #240c03;
+}
+
+.mic svg {
+  width: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.options {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  width: 100%;
+  transform: translateX(-50%);
+}
+
+.options button {
+  padding: 9px 16px;
+}
+
+.cursor {
+  position: absolute;
+  top: -14px;
+  left: -14px;
+  z-index: 1300;
+  width: 28px;
+  height: 28px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4);
+  pointer-events: none;
+}
+
+.cursor[data-state="pinch"] {
+  border-color: #ff7a4d;
+  background: rgb(255 122 77 / 0.6);
+}
+
+.cursor[data-state="scroll"] {
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.45);
+}
+
+/* Fills up while the palm is held. */
+.cursor[data-state="palm"] {
+  top: -32px;
+  left: -32px;
+  width: 64px;
+  height: 64px;
+  border: 0;
+  background: conic-gradient(#ff7a4d calc(var(--hold, 0) * 360deg), rgb(255 255 255 / 0.35) 0);
+  mask: radial-gradient(closest-side, transparent 78%, #000 80%);
+}
+
+.cursor[data-state="hidden"] {
+  opacity: 0;
+}
+
+.readout {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1200;
+  padding: 6px 14px;
+  border-radius: 0 0 14px 0;
+  background: rgb(10 18 24 / 0.75);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.readout:empty {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .dock {
+    transform: translateX(-50%) scale(calc(100vw / 800px));
+    transform-origin: bottom center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel[data-merged="true"] .panel-glass {
+    animation: none;
+  }
+
+  .panel-frame .runner {
+    animation: none;
+  }
+}
+
+.full-version {
+  position: absolute;
+  z-index: 1200;
+  top: 24px;
+  left: 50%;
+  max-width: calc(100% - 48px);
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 0.55);
+  font-size: 0.95rem;
+  text-align: center;
+  translate: -50% 0;
+}
+
+.full-version a {
+  color: #ffb35c;
+}
