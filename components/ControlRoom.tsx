@@ -9,10 +9,11 @@ import { choose, parse, type Command } from "@/lib/commands";
 import { GestureState, anchor, type Pose } from "@/lib/gestures";
 import { toStage, type Point, type Size } from "@/lib/hand";
 import { OneEuro } from "@/lib/oneEuro";
-import { DOCK, KINDS, createPanel, type Draft, type Kind, type PanelData } from "@/lib/panels";
+import { KINDS, createPanel, type Draft, type Kind, type PanelData } from "@/lib/panels";
 import { railApp } from "@/lib/apps";
 import { Body } from "@/lib/body";
 import { DepthGesture, handSize } from "@/lib/depth";
+import { fitSize } from "@/lib/fit";
 import { tabLeft } from "@/lib/frame";
 import { youtubeId } from "@/lib/links";
 import { placeNear, usualFace } from "@/lib/place";
@@ -412,11 +413,21 @@ export default function ControlRoom() {
     if (canDock()) return post<OpenReply>("/api/open", body);
     const target = webTarget(body);
     if (!target) return { missing: true };
-    return popUp(target.launch, besideFace()) ? { opened: target.name } : { blocked: true, error: BLOCKED };
+    return popUp(target.launch, besideFace(target.name)) ? { opened: target.name } : { blocked: true, error: BLOCKED };
   }
-  function besideFace() {
-    const size = { width: DOCK.width, height: DOCK.max };
-    return { ...nearFace(size, panels.filter((p) => openIds.includes(p.id)).map(boxOf)).spot, ...size };
+  const stageSize = () => ({ width: stageRef.current!.clientWidth, height: stageRef.current!.clientHeight });
+  /** Where a pop-up window goes, flying out of its app's icon. */
+  function besideFace(name: string) {
+    const size = fitSize("window", stageSize());
+    const icon = stageRef.current!.querySelector(`[data-app="${CSS.escape(name)}"]`)?.getBoundingClientRect();
+    const { width, height } = stageSize();
+    return {
+      ...nearFace(size, panels.filter((p) => openIds.includes(p.id)).map(boxOf)).spot,
+      ...size,
+      from: icon ? { x: icon.x + icon.width / 2, y: icon.y + icon.height / 2 } : { x: width / 2, y: height },
+      name,
+      colour: railApp(name)?.colour ?? "#39424d",
+    };
   }
 
   /** Bring every open panel back beside your face. */
@@ -464,8 +475,8 @@ export default function ControlRoom() {
     // Real windows cover whatever is under them, so only one fits on each side of you.
     if (live) closePanels(now.current.panels.filter((p) => p.dock).slice(0, -1).map((p) => p.id));
     const size = live
-      ? { width: DOCK.width, height: Math.min(Math.max(stageRef.current!.clientHeight - 210, DOCK.min), DOCK.max) }
-      : KINDS.app.size;
+      ? fitSize("window", stageSize())
+      : fitSize("panel", stageSize(), KINDS.app.size);
     const panel = addPanel("app", app.name, size);
     const dock = live ? `${panel.id}-${crypto.randomUUID().slice(0, 8)}` : "";
     const looks = {
@@ -495,7 +506,7 @@ export default function ControlRoom() {
   }
 
   /** Put a new, empty panel on the screen. */
-  function addPanel(kind: Kind, prompt: string, size = KINDS[kind].size): PanelData {
+  function addPanel(kind: Kind, prompt: string, size = fitSize(kind === "video" ? "video" : "panel", stageSize(), KINDS[kind].size)): PanelData {
     setPaused(false); // a new request means carry on
     pausedNow.current = false;
     const count = ++made.current;
@@ -504,7 +515,7 @@ export default function ControlRoom() {
     while (now.current.panels.some((p) => p.kind === kind && p.same === same)) same++;
     const others = now.current.panels.filter((p) => now.current.open.includes(p.id)).map(boxOf);
     const { spot, side } = nearFace(size, others);
-    const panel = createPanel(kind, count, same, prompt[0].toUpperCase() + prompt.slice(1), side);
+    const panel = createPanel(kind, count, same, prompt[0].toUpperCase() + prompt.slice(1), side, size);
     panel.x.set(spot.x);
     panel.y.set(spot.y);
     playSound("open");
@@ -575,7 +586,7 @@ export default function ControlRoom() {
     const facts = items.map((item) => `- ${item.title}: ${item.detail}`).join("\n");
     const ask = facts ? `${topic}\n\n${facts}` : topic;
     if (canDock()) latest.current.showApp(railApp("claude")!, { ask });
-    else if (!popUp(siteFor("Claude", ask)!, besideFace())) {
+    else if (!popUp(siteFor("Claude", ask)!, besideFace("Claude"))) {
       latest.current.showApp(railApp("claude")!, { typed: ask, notice: "Your request is ready. Press “Open app” with the mouse, then press Enter there." });
       return latest.current.answer(`${BLOCKED}.`);
     }
@@ -860,14 +871,18 @@ export default function ControlRoom() {
     return () => made.stop();
   }, []);
 
-  // Keep panels on the screen when the window changes.
+  // Keep panels on the screen, and the right size for it, when the window changes.
   useEffect(() => {
     const keepInside = () => {
-      const stage = stageRef.current!;
+      const { clientWidth: width, clientHeight: height } = stageRef.current!;
+      const sizeOf = (p: PanelData) =>
+        fitSize(p.dock ? "window" : p.kind === "video" ? "video" : "panel", { width, height }, KINDS[p.kind].size);
       for (const panel of panels) {
-        panel.x.set(clamp(panel.x.get(), stage.clientWidth - panel.size.width));
-        panel.y.set(clamp(panel.y.get(), stage.clientHeight - panel.size.height));
+        const size = sizeOf(panel);
+        panel.x.set(clamp(panel.x.get(), width - size.width));
+        panel.y.set(clamp(panel.y.get(), height - size.height));
       }
+      setPanels((all) => all.map((p) => ({ ...p, size: sizeOf(p), tab: tabLeft(p.side, sizeOf(p)) })));
     };
     window.addEventListener("resize", keepInside);
     return () => window.removeEventListener("resize", keepInside);
@@ -1180,7 +1195,7 @@ export default function ControlRoom() {
               onDepth={status === "live" && !panel.dock ? () => setBehind(panel.id, !panel.behind) : null}
               onAsk={(text) => void askApp(panel, text)}
               onOpenApp={() => {
-                if (panel.app === "Claude" && panel.typed) return void popUp(siteFor("Claude", panel.typed)!, besideFace());
+                if (panel.app === "Claude" && panel.typed) return void popUp(siteFor("Claude", panel.typed)!, besideFace("Claude"));
                 void openOnComputer(
                   panel.app === "YouTube" && panel.typed ? { site: "youtube", query: panel.typed } : { name: panel.app },
                 );

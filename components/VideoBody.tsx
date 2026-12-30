@@ -26,8 +26,8 @@ export default function VideoBody({ panel, paused, onStatus }: Props) {
       .then((YT) => {
         if (gone) return;
         const created = new YT.Player(slot, {
-          width: 480,
-          height: 270,
+          width: "100%",
+          height: "100%",
           videoId: videos[0].id,
           playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
           events: {

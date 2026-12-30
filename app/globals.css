@@ -169,14 +169,14 @@ body {
 .video,
 .video iframe {
   display: block;
-  width: 480px;
-  height: 270px;
+  width: 100%;
+  aspect-ratio: 16 / 9;
   border: 0;
 }
 
 .panel[data-kind="video"] .prompt {
   align-self: flex-start;
-  max-width: 480px;
+  max-width: calc(100% - 32px);
   margin: 0 16px 4px;
   padding: 0;
   overflow: hidden;

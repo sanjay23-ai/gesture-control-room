@@ -22,16 +22,13 @@ export const KINDS = {
   claude: { title: "Claude", colour: "#f0a080", size: { width: 390, height: 430 } },
   /** One of the apps at the sides. Its title and colour come from the app. */
   app: { title: "App", colour: "#d5dbe3", size: { width: 420, height: 330 } },
-  // Big enough for the player size YouTube recommends.
+  // Grows and shrinks with the screen. See lib/fit.ts.
   video: { title: "YouTube", colour: "#ff8a8a", size: { width: 512, height: 436 } },
 };
 
-/** An app panel with a real window over it. It is as tall as the screen allows. */
-export const DOCK = { width: 540, min: 360, max: 640 };
-
 /** One request to an agent. `count` counts every panel, `same` only those of this kind. */
-export function createPanel(kind: Kind, count: number, same: number, prompt: string, side: "left" | "right") {
-  const { title, colour, size } = KINDS[kind];
+export function createPanel(kind: Kind, count: number, same: number, prompt: string, side: "left" | "right", size = KINDS[kind].size) {
+  const { title, colour } = KINDS[kind];
   return {
     id: `panel-${count}`,
     kind,
