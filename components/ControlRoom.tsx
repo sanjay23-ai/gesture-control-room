@@ -939,13 +939,19 @@ export default function ControlRoom() {
 
   // Leaving or reloading the page takes its windows along.
   useEffect(() => {
-    const leave = () => {
+    const tell = (action: "close" | "hide") => {
       const docks = now.current.panels.map((p) => p.dock).filter(Boolean);
-      const body = new Blob([JSON.stringify({ action: "close", ids: docks })], { type: "application/json" });
+      const body = new Blob([JSON.stringify({ action, ids: docks })], { type: "application/json" });
       if (docks.length) navigator.sendBeacon("/api/dock", body);
     };
+    const leave = () => tell("close");
+    const look = () => document.hidden && tell("hide"); // another tab is in front
     window.addEventListener("pagehide", leave);
-    return () => window.removeEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      document.removeEventListener("visibilitychange", look);
+    };
   }, []);
 
   const running = status === "loading" || status === "live";

@@ -78,6 +78,11 @@ export function scrollDocked(id: string, amount: number) {
   store.dockHelper?.child.stdin.write(`wheel\t${id}\t${amount}\n`);
 }
 
+/** Puts windows out of sight until they are placed again. */
+export function hideDocked(ids: string[]) {
+  for (const id of ids) store.dockHelper?.child.stdin.write(`hide\t${id}\n`);
+}
+
 /** Closes these windows, or all of them. */
 export function closeDocked(ids?: string[]) {
   const { dockHelper } = store;

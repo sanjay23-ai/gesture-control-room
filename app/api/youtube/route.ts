@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   const key = process.env.YOUTUBE_API_KEY;
   if (!key) return Response.json({ notConnected: true });
   const body = await request.json().catch(() => null);
-  const query = typeof body?.query === "string" ? body.query.trim().slice(0, 200) : "";
+  const query = typeof body?.query === "string" ? body.query.trim().toLowerCase().slice(0, 200) : "";
   if (!query) return Response.json({ error: "Nothing to play" }, { status: 400 });
 
   const search = new URLSearchParams({
@@ -21,6 +21,9 @@ export async function POST(request: Request) {
     const base = process.env.YOUTUBE_API_URL ?? "https://www.googleapis.com/youtube/v3";
     const response = await fetch(`${base}/search?${search}`, {
       headers: { "X-Goog-Api-Key": key },
+      // The free allowance is 100 searches a day for everybody together, so remember answers for a week.
+      cache: "force-cache",
+      next: { revalidate: 7 * 24 * 3600 },
       signal: AbortSignal.timeout(10_000),
     });
     const data = await response.json();
@@ -28,7 +31,7 @@ export async function POST(request: Request) {
       console.error("YouTube search failed", response.status, data?.error?.message);
       const limit = response.status === 429 || /quota/i.test(data?.error?.message ?? "");
       if (!limit) return Response.json({ notConnected: true, error: "Google says the YouTube key isn't valid" });
-      return Response.json({ error: "Today's free YouTube searches are used up" });
+      return Response.json({ notConnected: true, error: "Today's free YouTube searches are used up" });
     }
     type Result = { id: { videoId: string }; snippet: { title: string; channelTitle: string } };
     const videos: Video[] = (data.items as Result[]).map(({ id, snippet }) => ({

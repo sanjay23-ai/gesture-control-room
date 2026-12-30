@@ -3,6 +3,7 @@
 #   open  <id> <room title> <program> <arguments>    answers: open <id> ok|failed
 #   place <id> <x> <y> <width> <height>              fractions of the page; no answer unless the window is gone
 #   wheel <id> <amount>
+#   hide  <id>                                     until the next place
 #   close <id>
 # It says "gone <id>" when somebody closes a window it was keeping. When the server stops, it closes its windows and ends.
 $ErrorActionPreference = 'Stop'
@@ -51,6 +52,8 @@ public static class Dock {
     public double[] Place;
     public string Last = "";
     public bool Hidden, Closed;
+    /// When the page last said where the window goes.
+    public int Heard;
   }
   static readonly Dictionary<string, Held> held = new Dictionary<string, Held>();
   static readonly object gate = new object();
@@ -125,7 +128,7 @@ public static class Dock {
           if (IsZoomed(window)) ShowWindowAsync(window, 4);
           // Owned by the room, it stays above it, and minimises and goes behind other programs with it.
           SetWindowLongPtr(window, -8, room);
-          h.Room = room; h.Window = window;
+          h.Room = room; h.Window = window; h.Heard = Environment.TickCount;
           Fit(h);
         }
         Say("open\t" + id + "\tok");
@@ -188,7 +191,8 @@ public static class Dock {
           if (h.Window == IntPtr.Zero) continue;
           if (!IsWindow(h.Window)) { held.Remove(id); Say("gone\t" + id); continue; }
           // Another tab is showing in the room's window.
-          bool away = !Title(h.Room).StartsWith(h.Title, StringComparison.Ordinal);
+          // Or the page has gone quiet, because it is out of sight or was left. It speaks every 1.5 seconds.
+          bool away = !Title(h.Room).StartsWith(h.Title, StringComparison.Ordinal) || Environment.TickCount - h.Heard > 5000;
           if (away != h.Hidden) { h.Hidden = away; ShowWindowAsync(h.Window, away ? 0 : 8); }
           Fit(h);
         }
@@ -214,7 +218,8 @@ public static class Dock {
         lock (gate) {
           Held h;
           if (!held.TryGetValue(c[1], out h)) continue;
-          if (c[0] == "place") { h.Place = new[] { Number(c[2]), Number(c[3]), Number(c[4]), Number(c[5]) }; Fit(h); }
+          if (c[0] == "place") { h.Place = new[] { Number(c[2]), Number(c[3]), Number(c[4]), Number(c[5]) }; h.Heard = Environment.TickCount; Fit(h); }
+          if (c[0] == "hide") h.Heard = Environment.TickCount - 60000;
           if (c[0] == "close") Close(c[1]);
           Rect p;
           if (c[0] == "wheel" && h.Window != IntPtr.Zero && Page(h.Window, out p)) {

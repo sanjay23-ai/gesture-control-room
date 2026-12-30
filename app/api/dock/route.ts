@@ -1,4 +1,4 @@
-import { closeDocked, helper, openDocked, placeDocked, scrollDocked, type Spot } from "@/lib/dock";
+import { closeDocked, helper, hideDocked, openDocked, placeDocked, scrollDocked, type Spot } from "@/lib/dock";
 import { isOurPage } from "@/lib/guard";
 import { siteFor } from "@/lib/sites";
 
@@ -31,6 +31,10 @@ export async function POST(request: Request) {
     case "scroll":
       if (!isId(body.id) || !isNumber(body.amount, 5000)) break;
       scrollDocked(body.id, Math.round(body.amount));
+      return Response.json({});
+    case "hide":
+      if (!Array.isArray(body.ids) || !body.ids.every(isId)) break;
+      hideDocked(body.ids);
       return Response.json({});
     case "close":
       if (body.ids !== undefined && !(Array.isArray(body.ids) && body.ids.every(isId))) break;
